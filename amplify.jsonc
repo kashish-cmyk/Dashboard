@@ -1,0 +1,23 @@
+{
+  "name": "dashboard",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs@1.1.1",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "platform": {
+        "hostedUi": {
+          "enabled": true
+        }
+      },
+      "appName": "Dashamlav Wallet",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": true,
+        "minPasswordLength": 12
+      }
+    }
+  }
+}

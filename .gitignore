@@ -43,3 +43,7 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Amplify deployment output and CLI state
+/.amplify/
+/.amplifygen3/
