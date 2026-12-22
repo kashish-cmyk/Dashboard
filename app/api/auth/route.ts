@@ -4,7 +4,7 @@ import {json,sameOrigin} from "../../../lib/portfolio";
 export const dynamic="force-dynamic";
 export async function GET(req:Request){
  if(!await authenticate(req))return json({authenticated:false},401);
- try{const access=await accessFor(req);return access?json({authenticated:true}):json({error:"Your verified email has not been granted dashboard access."},403)}catch{return json({error:"Secure database unavailable."},503)}
+ try{const access=await accessFor(req);return access?json({authenticated:true,role:access.role}):json({error:"Your verified email has not been granted dashboard access."},403)}catch{return json({error:"Secure database unavailable."},503)}
 }
 export async function POST(req:Request){
  if(!sameOrigin(req))return json({error:"Invalid request origin"},403);
