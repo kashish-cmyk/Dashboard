@@ -23,7 +23,7 @@ const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+quer
  await fakeDb.prepare("INSERT INTO attachment_blobs VALUES(?,?,?)").bind("owner","img"+slot,Buffer.from([1,2,3])).run();
  }
  const auth=route("auth");
- const login=await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"}));assert.equal(login.status,200);assert(login.headers.get("set-cookie").includes("HttpOnly"));assert.equal((await auth.GET(req("auth","admin"))).status,200);assert.equal((await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"},"",{Origin:"https://bad.example.test"}))).status,403);
+ const login=await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"}));assert.equal(login.status,200);assert(login.headers.get("set-cookie").includes("HttpOnly"));const adminAuth=await auth.GET(req("auth","admin"));assert.equal(adminAuth.status,200);assert.equal((await adminAuth.json()).role,"admin");assert.equal((await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"},"",{Origin:"https://bad.example.test"}))).status,403);
  const perms=route("viewer-permissions"),portfolio=route("portfolio"),rationales=route("rationales"),attachments=route("rationale-attachment");
  assert.equal((await portfolio.GET(req("portfolio","unknown",null,"",{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":"admin@example.test"}))).status,401);
  assert.equal((await portfolio.GET(req("portfolio","unverified"))).status,401);
@@ -31,6 +31,7 @@ const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+quer
  assert.equal((await perms.POST(req("viewer-permissions","viewer",{action:"grant"}))).status,403);
  assert.equal((await perms.POST(req("viewer-permissions","admin",{action:"grant",email:"viewer@example.test",allAccounts:false,slots:[7],rationales:true,confirmed:true}))).status,200);
  const ownerData=await(await portfolio.GET(req("portfolio","admin"))).json();assert.equal(ownerData.accounts.length,2);assert.equal(ownerData.access.role,"admin");
+ assert.equal((await (await auth.GET(req("auth","viewer"))).json()).role,"viewer");
  const viewerData=await(await portfolio.GET(req("portfolio","viewer"))).json();assert.deepEqual(viewerData.accounts.map(x=>x.slot),[7]);assert.deepEqual(viewerData.history.map(x=>x.slot),[7]);assert(!JSON.stringify(viewerData).includes("SECRET_VALUE"));
  assert.equal((await portfolio.GET(req("portfolio","other-viewer"))).status,403);
  assert.equal((await portfolio.POST(req("portfolio","viewer",{action:"configure",slot:7}))).status,403);
