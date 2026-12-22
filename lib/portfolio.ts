@@ -1,4 +1,5 @@
 import {iiflFailure} from "./iifl-auth";
+import {brokerGatewayRequest} from "./iifl-gateway";
 import {awsDb} from "./aws-db";
 import {identityFor} from "./aws-auth";
 export const API="https://api.iiflcapital.com/v1";
@@ -24,7 +25,7 @@ export class BrokerError extends Error{constructor(public kind:string){super(kin
 async function request(path:string,token?:string,body?:unknown){
   if(process.env.IIFL_CONNECTIONS_ENABLED!=="true")throw new BrokerError("IIFL connectivity is disabled until broker-approved fixed egress is configured.");
   let res:Response;
-  try{res=await fetch(API+path,{method:body===undefined?"GET":"POST",headers:{"Accept":"application/json",...(body===undefined?{}:{"Content-Type":"application/json"}),...(token?{"Authorization":"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(16000)})}catch{throw new BrokerError("Could not reach IIFL API from the dashboard server. Verify server connectivity and static IP requirements.")}
+  try{res=await brokerGatewayRequest(path,token,body)}catch{throw new BrokerError("Could not reach the AWS broker gateway. Check its connectivity and TLS configuration.")}
   let j:any=null;
   const raw=await res.text();try{j=JSON.parse(raw)}catch{}
   if(!res.ok||!j||j.status!=="Ok")throw new BrokerError(iiflFailure(res.status,j??raw));
