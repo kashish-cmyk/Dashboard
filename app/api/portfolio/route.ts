@@ -23,6 +23,7 @@ export async function POST(req:Request){
  try{
  const body=await req.json();const {action,slot}=body as any;
  if(action==="syncAll"){const rows=(await db().prepare("SELECT * FROM accounts WHERE owner=? AND archived_at IS NULL AND token_date=? AND token IS NOT NULL").bind(u,today()).all<Account>()).results;const results=[];for(const a of rows)results.push(await safeSync(a));try{await captureSaved(u,today(),today())}catch{}return json({results})}
+ if(action==="configure"||action==="login"||action==="sync"||action==="syncAll"){if(process.env.IIFL_CONNECTIONS_ENABLED!=="true")return json({error:"Broker connection disabled on this free preview until IIFL approves the server outbound IP."},409)}
  if(action==="configure"){
   const {label,clientId,appKey,appSecret,consent}=body as any;
   if(consent!==true||typeof label!=="string"||!label.trim()||label.length>80||typeof clientId!=="string"||! /^[a-zA-Z0-9_-]{2,40}$/.test(clientId)||typeof appKey!=="string"||!appKey.trim()||appKey.length>300||typeof appSecret!=="string"||appSecret.trim().length<8||appSecret.length>1000)return json({error:"Check all fields and confirm account-holder consent."},400);
