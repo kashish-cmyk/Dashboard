@@ -1,8 +1,9 @@
 import {iiflFailure} from "./iifl-auth";
+import {brokerGatewayRequest} from "./iifl-gateway";
 import {awsDb} from "./aws-db";
 import {identityFor} from "./aws-auth";
 export const API="https://api.iiflcapital.com/v1";
-export const ORIGIN=(()=>{try{const u=new URL(process.env.DASHAMLAV_ORIGIN||"");return u.protocol==="https:"&&!u.username&&!u.password&&u.pathname==="/"&&!u.search&&!u.hash?u.origin:""}catch{return ""}})();
+export const ORIGIN=(()=>{try{const u=new URL(process.env.DASHAMLAV_ORIGIN||process.env.RENDER_EXTERNAL_URL||"");return u.protocol==="https:"&&!u.username&&!u.password&&u.pathname==="/"&&!u.search&&!u.hash?u.origin:""}catch{return ""}})();
 export function db(){return awsDb}
 export const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 export const now=()=>new Date().toISOString();
@@ -22,8 +23,9 @@ const multiply=(...v:(number|null)[])=>v.every(x=>x!==null)?(v as number[]).redu
 export const sum=(v:(number|null)[])=>v.length===0?0:v.some(x=>x===null)?null:(v as number[]).reduce((a,b)=>a+b,0);
 export class BrokerError extends Error{constructor(public kind:string){super(kind)}}
 async function request(path:string,token?:string,body?:unknown){
+  if(process.env.IIFL_CONNECTIONS_ENABLED!=="true")throw new BrokerError("IIFL connectivity is disabled until broker-approved fixed egress is configured.");
   let res:Response;
-  try{res=await fetch(API+path,{method:body===undefined?"GET":"POST",headers:{"Accept":"application/json",...(body===undefined?{}:{"Content-Type":"application/json"}),...(token?{"Authorization":"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(16000)})}catch{throw new BrokerError("Could not reach IIFL API from the dashboard server. Verify server connectivity and static IP requirements.")}
+  try{res=await brokerGatewayRequest(path,token,body)}catch{throw new BrokerError("Could not reach the AWS broker gateway. Check its connectivity and TLS configuration.")}
   let j:any=null;
   const raw=await res.text();try{j=JSON.parse(raw)}catch{}
   if(!res.ok||!j||j.status!=="Ok")throw new BrokerError(iiflFailure(res.status,j??raw));

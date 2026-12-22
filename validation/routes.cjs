@@ -4,14 +4,15 @@ const root=path.resolve(__dirname,"..");
 const db=new PGlite();
 const C=fs.readFileSync(path.join(root,"lib/aws-db.ts"),"utf8");const e={};new Function("exports",ts.transpileModule(C.slice(C.indexOf("export function translateSql"),C.indexOf("export class Statement")),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(e);const {translateSql}=e;
 const fakeDb={prepare(sql){let args=[];return {bind(...a){args=a;return this},async first(){return (await db.query(translateSql(sql),args)).rows[0]??null},async all(){return {results:(await db.query(translateSql(sql),args)).rows}},async run(){let r=await db.query(translateSql(sql),args);return {meta:{changes:r.affectedRows??0}}}}},async batch(statements){await db.exec("BEGIN");try{const results=[];for(const s of statements)results.push(await s.run());await db.exec("COMMIT");return results}catch(e){await db.exec("ROLLBACK");throw e}}};
-const identities={admin:{id:"owner",email:"admin@example.test",emailVerified:true},viewer:{id:"viewer",email:"viewer@example.test",emailVerified:true},"other-viewer":{id:"other-viewer",email:"viewer@example.test",emailVerified:true},unverified:{id:"owner",email:"admin@example.test",emailVerified:false}};
-process.env.AMPLIFY_BACKEND_URL="https://auth.example.test";process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY="fixture";process.env.DASHAMLAV_ORIGIN="https://dashboard.example.test";process.env.PORTFOLIO_ADMIN_EMAIL="admin@example.test";process.env.PORTFOLIO_ENCRYPTION_KEY="f".repeat(64);
+const identities={admin:{id:"owner",email:"admin@example.test",email_confirmed_at:"2026-01-01T00:00:00Z"},viewer:{id:"viewer",email:"viewer@example.test",email_confirmed_at:"2026-01-01T00:00:00Z"},"other-viewer":{id:"other-viewer",email:"viewer@example.test",email_confirmed_at:"2026-01-01T00:00:00Z"},unverified:{id:"owner",email:"admin@example.test",email_confirmed_at:null}};
+process.env.SUPABASE_URL="https://fixture.supabase.co";process.env.SUPABASE_PUBLISHABLE_KEY="fixture";
+global.fetch=async(url,opts)=>{if(url==="https://fixture.supabase.co/auth/v1/user"){const user=identities[opts.headers.Authorization.replace("Bearer ","")];return Response.json(user||{},{status:user?200:401})}if(url==="https://fixture.supabase.co/auth/v1/token?grant_type=password"){const body=JSON.parse(opts.body);return body.email==="admin@example.test"&&body.password==="fixture-password"?Response.json({user:identities.admin,access_token:"admin",expires_in:3600}):Response.json({},{status:401})}throw Error("Unexpected network request")};process.env.DASHAMLAV_ORIGIN="https://dashboard.example.test";process.env.PORTFOLIO_ADMIN_EMAIL="admin@example.test";process.env.PORTFOLIO_ENCRYPTION_KEY="f".repeat(64);
 const cache=new Map();
 function load(f){f=path.resolve(f);if(cache.has(f))return cache.get(f);if(f.endsWith("lib/aws-db.ts"))return {awsDb:fakeDb};const mod={exports:{}};cache.set(f,mod.exports);const code=ts.transpileModule(fs.readFileSync(f,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const req=id=>id==="server-only"?{}:id==="@aws-amplifygen3/auth-js/server"?{createServerAuth:({headers})=>({getUser:async()=>({data:{user:identities[headers.get("cookie")?.replace("fixture=","")]||null},error:null})})}:id.startsWith(".")?load(path.resolve(path.dirname(f),id)+".ts"):require(id);new Function("require","module","exports",code)(req,mod,mod.exports);cache.set(f,mod.exports);return mod.exports}
 const route=n=>load(path.join(root,"app/api",n,"route.ts"));
 const {today,ORIGIN}=load(path.join(root,"lib/portfolio.ts"));
 const day=today(),stamp=new Date().toISOString(),k7="7".repeat(64),k12="a".repeat(64),id7="77777777-7777-4777-8777-777777777777",id12="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+query,{method:body?"POST":"GET",headers:{cookie:"fixture="+user,Origin:ORIGIN,"Content-Type":"application/json",...extra},...(body?{body:JSON.stringify(body)}:{})});
+const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+query,{method:body?"POST":"GET",headers:{cookie:"__Host-dashamlav-session="+user,Origin:ORIGIN,"Content-Type":"application/json",...extra},...(body?{body:JSON.stringify(body)}:{})});
 (async()=>{
  await db.exec("BEGIN;"+fs.readFileSync(path.join(root,"migrations","20261222000000_dashamlav_private.sql"),"utf8")+"COMMIT; SET search_path=dashamlav_private,pg_catalog;");
  for(const [slot,key,id] of [[7,k7,id7],[12,k12,id12]]){
@@ -21,6 +22,8 @@ const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+quer
  await fakeDb.prepare("INSERT INTO rationale_attachments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind("owner",id,key,"img"+slot,"fixture.png","image/png",3,"hash","advisor","",null,"",stamp).run();
  await fakeDb.prepare("INSERT INTO attachment_blobs VALUES(?,?,?)").bind("owner","img"+slot,Buffer.from([1,2,3])).run();
  }
+ const auth=route("auth");
+ const login=await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"}));assert.equal(login.status,200);assert(login.headers.get("set-cookie").includes("HttpOnly"));const adminAuth=await auth.GET(req("auth","admin"));assert.equal(adminAuth.status,200);assert.equal((await adminAuth.json()).role,"admin");assert.equal((await auth.POST(req("auth","unknown",{action:"login",email:"admin@example.test",password:"fixture-password"},"",{Origin:"https://bad.example.test"}))).status,403);
  const perms=route("viewer-permissions"),portfolio=route("portfolio"),rationales=route("rationales"),attachments=route("rationale-attachment");
  assert.equal((await portfolio.GET(req("portfolio","unknown",null,"",{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":"admin@example.test"}))).status,401);
  assert.equal((await portfolio.GET(req("portfolio","unverified"))).status,401);
@@ -28,6 +31,7 @@ const req=(api,user,body,query="",extra={})=>new Request(ORIGIN+"/api/"+api+quer
  assert.equal((await perms.POST(req("viewer-permissions","viewer",{action:"grant"}))).status,403);
  assert.equal((await perms.POST(req("viewer-permissions","admin",{action:"grant",email:"viewer@example.test",allAccounts:false,slots:[7],rationales:true,confirmed:true}))).status,200);
  const ownerData=await(await portfolio.GET(req("portfolio","admin"))).json();assert.equal(ownerData.accounts.length,2);assert.equal(ownerData.access.role,"admin");
+ assert.equal((await (await auth.GET(req("auth","viewer"))).json()).role,"viewer");
  const viewerData=await(await portfolio.GET(req("portfolio","viewer"))).json();assert.deepEqual(viewerData.accounts.map(x=>x.slot),[7]);assert.deepEqual(viewerData.history.map(x=>x.slot),[7]);assert(!JSON.stringify(viewerData).includes("SECRET_VALUE"));
  assert.equal((await portfolio.GET(req("portfolio","other-viewer"))).status,403);
  assert.equal((await portfolio.POST(req("portfolio","viewer",{action:"configure",slot:7}))).status,403);

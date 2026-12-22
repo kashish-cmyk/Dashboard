@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: dashamlav-wallet-test
+    runtime: node
+    region: singapore
+    plan: free
+    branch: render-free
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.19.0
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PORTFOLIO_ADMIN_EMAIL
+        sync: false
+      - key: PORTFOLIO_ENCRYPTION_KEY
+        sync: false
+      - key: IIFL_CONNECTIONS_ENABLED
+        value: "false"

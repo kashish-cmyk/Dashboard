@@ -1,19 +1,14 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
-import {createClient} from "@aws-amplifygen3/backend-client-js";
+import {useEffect,useState} from "react";
 import Dashboard from "./dashboard";
-export default function AuthGate({backendUrl,publishableKey,origin}:{backendUrl:string,publishableKey:string,origin:string}){
- const client=useRef<ReturnType<typeof createClient>|null>(null);
- const [status,setStatus]=useState<"loading"|"signed-out"|"ready"|"error">("loading");
- useEffect(()=>{
-  if(!backendUrl||!publishableKey||!origin){setStatus("error");return}
-  let active=true;
-  try{
-   client.current??=createClient(backendUrl,publishableKey,{auth:{sessionStore:"cookie"}});
-   client.current.auth.getSession().then(({data,error})=>{if(active)setStatus(error?"error":data.session?.user?"ready":"signed-out")}).catch(()=>{if(active)setStatus("error")});
-  }catch{setStatus("error")}
-  return()=>{active=false};
- },[backendUrl,publishableKey,origin]);
- if(status==="ready")return <><div style={{position:"fixed",bottom:16,right:16,zIndex:1000}}><button className="secondary" onClick={async()=>{await client.current?.auth.signOut();setStatus("signed-out")}}>Sign out</button></div><Dashboard origin={origin}/></>;
- return <main style={{maxWidth:480,margin:"12vh auto",padding:24}}><img src="/brand/logo.webp" width="80" height="80" alt="Dashamlav Wallet"/><h1>Dashamlav Wallet</h1>{status==="loading"?<p>Checking your session…</p>:status==="error"?<p>Secure sign-in is unavailable. Check the Amplify backend and DASHAMLAV_ORIGIN configuration.</p>:<><p>Sign in with your verified, permitted email.</p><button className="primary" onClick={()=>{if(client.current&&window.location.origin===origin)location.assign(client.current.auth.hostedSignInUrl({redirectUri:origin+"/"}));else setStatus("error")}}>Sign in</button></>}</main>
+export default function AuthGate({origin,configured}:{origin:string,configured:boolean}){
+ const [status,setStatus]=useState<"loading"|"signed-out"|"ready"|"forbidden"|"error">("loading");
+ const [role,setRole]=useState<"admin"|"viewer"|null>(null);
+ const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ async function check(){try{const res=await fetch("/api/auth",{cache:"no-store"});const body=await res.json() as {role?:unknown};if(res.ok&&(body.role==="admin"||body.role==="viewer")){setRole(body.role);setStatus("ready");return}setRole(null);setStatus(res.status===401?"signed-out":res.status===403?"forbidden":"error")}catch{setRole(null);setStatus("error")}}
+ useEffect(()=>{if(!configured||location.origin!==origin)setStatus("error");else void check()},[configured,origin]);
+ async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",email,password})});const j=await r.json() as {error?:string};setPassword("");if(!r.ok){setError(j.error||"Sign in failed.");return}await check()}catch{setError("Sign in unavailable.");setPassword("")}finally{setBusy(false)}}
+ async function logout(){try{const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})});if(!r.ok)throw Error();setRole(null);setStatus("signed-out")}catch{setError("Could not sign out. Please retry.")}}
+ if(status==="ready"&&role)return <><div style={{position:"fixed",bottom:16,right:16,zIndex:1000}}><button className="secondary" onClick={logout}>Sign out</button></div><Dashboard key={role} origin={origin} authRole={role} onAccessLost={check}/></>;
+ return <main style={{maxWidth:460,margin:"12vh auto",padding:24}}><img src="/brand/logo.webp" width="80" height="80" alt="Dashamlav Wallet"/><h1>Dashamlav Wallet</h1>{status==="loading"?<p>Checking your session…</p>:status==="error"?<p>Secure sign-in or storage is unavailable. Contact the administrator.</p>:status==="forbidden"?<><p>This verified email has not been granted portfolio access.</p><button className="secondary" onClick={logout}>Sign out</button></>:<form onSubmit={login} style={{display:"grid",gap:14}}><p>Private dashboard · verified, permitted accounts only</p><label>Email<input type="email" value={email} required autoComplete="username" onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" value={password} required autoComplete="current-password" onChange={e=>setPassword(e.target.value)}/></label><button className="primary" disabled={busy}>{busy?"Signing in…":"Sign in"}</button></form>}{error&&<p role="alert">{error}</p>}</main>
 }
