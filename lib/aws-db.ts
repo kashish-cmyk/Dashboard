@@ -7,7 +7,8 @@ function getPool(){
   const url=new URL(process.env.DATABASE_URL||"");
   if(!["postgresql:","postgres:"].includes(url.protocol)||!(url.hostname.endsWith(".pooler.supabase.com")||url.hostname.endsWith(".supabase.co")))throw Error("Database not configured");
   url.search="";
-  const ca=process.env.SUPABASE_DB_CA?.replace(/\\n/g,"\n");
+  const caB64=process.env.SUPABASE_DB_CA_B64;
+  const ca=caB64?Buffer.from(caB64,"base64").toString("utf8"):process.env.SUPABASE_DB_CA?.replace(/\\n/g,"\n");
   return new pg.Pool({connectionString:url.toString(),ssl:{rejectUnauthorized:true,...(ca?{ca}:{})},max:4,idleTimeoutMillis:15000,connectionTimeoutMillis:15000,maxLifetimeSeconds:3000,types:{getTypeParser:(oid,format)=>oid===20?(v:string)=>Number(v):pg.types.getTypeParser(oid,format)}});
  })().catch(err=>{poolPromise=undefined;throw err});
  return poolPromise;

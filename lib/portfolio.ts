@@ -25,7 +25,7 @@ export class BrokerError extends Error{constructor(public kind:string){super(kin
 async function request(path:string,token?:string,body?:unknown){
   if(process.env.IIFL_CONNECTIONS_ENABLED!=="true")throw new BrokerError("IIFL connectivity is disabled until broker-approved fixed egress is configured.");
   let res:Response;
-  try{res=await brokerGatewayRequest(path,token,body)}catch{throw new BrokerError("Could not reach the AWS broker gateway. Check its connectivity and TLS configuration.")}
+  try{res=await brokerGatewayRequest(path,token,body)}catch{throw new BrokerError("Broker request blocked or unavailable. Check the AWS fixed outbound IPv4 and broker connectivity.")}
   let j:any=null;
   const raw=await res.text();try{j=JSON.parse(raw)}catch{}
   if(!res.ok||!j||j.status!=="Ok")throw new BrokerError(iiflFailure(res.status,j??raw));
